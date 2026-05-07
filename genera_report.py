@@ -45,6 +45,17 @@ ST = {
 }
 
 
+CELL_STYLE = ParagraphStyle('cell', fontSize=8.5, leading=12,
+                            textColor=colors.HexColor('#2C2C2C'),
+                            fontName='Helvetica')
+CELL_BOLD  = ParagraphStyle('cellb', fontSize=8.5, leading=12,
+                            textColor=colors.HexColor('#2C2C2C'),
+                            fontName='Helvetica-Bold')
+
+def pc(text, bold=False):
+    """Wrap a string in a Paragraph so long cells word-wrap correctly."""
+    return Paragraph(str(text), CELL_BOLD if bold else CELL_STYLE)
+
 def make_table(data, col_widths, row_styles=None):
     t = Table(data, colWidths=col_widths, repeatRows=1)
     base = [
@@ -114,27 +125,25 @@ def draw_cover(c, doc):
     c.drawCentredString(W / 2, H * 0.415,
         "Posizioni: 23   |   Valuta base: EUR   |   Deposito: Svizzera")
 
-    # riquadro date
-    bx, by, bw, bh = W/2 - 5*cm, H * 0.30, 10*cm, 2.2*cm
-    c.setFillColor(colors.HexColor('#243556'))
-    c.roundRect(bx, by, bw, bh, 6, fill=1, stroke=0)
-    c.setFont('Helvetica', 9)
-    c.setFillColor(GOLD)
-    c.drawCentredString(W / 2, by + bh - 0.7*cm, "Data di riferimento dati")
-    c.setFont('Helvetica-Bold', 11)
-    c.setFillColor(WHITE)
-    c.drawCentredString(W / 2, by + 0.3*cm, "16 Aprile 2026")
+    # riquadro date — due box centrati come coppia
+    bw, bh, gap = 8*cm, 2.2*cm, 0.6*cm
+    total_w = 2 * bw + gap
+    bx  = W / 2 - total_w / 2
+    bx2 = bx + bw + gap
+    by  = H * 0.30
 
-    bx2 = bx + bw + 0.5*cm
-    c.setFillColor(colors.HexColor('#243556'))
-    c.roundRect(bx2, by, bw, bh, 6, fill=1, stroke=0)
-    c.setFont('Helvetica', 9)
-    c.setFillColor(GOLD)
-    c.drawCentredString(bx2 + bw/2, by + bh - 0.7*cm, "Report prodotto il")
-    c.setFont('Helvetica-Bold', 11)
-    c.setFillColor(WHITE)
-    c.drawCentredString(bx2 + bw/2, by + 0.3*cm,
-        date.today().strftime('%d %B %Y'))
+    for box_x, label, value in [
+        (bx,  "Data di riferimento dati", "16 Aprile 2026"),
+        (bx2, "Report prodotto il",       date.today().strftime('%d %B %Y')),
+    ]:
+        c.setFillColor(colors.HexColor('#243556'))
+        c.roundRect(box_x, by, bw, bh, 6, fill=1, stroke=0)
+        c.setFont('Helvetica', 9)
+        c.setFillColor(GOLD)
+        c.drawCentredString(box_x + bw / 2, by + bh - 0.7*cm, label)
+        c.setFont('Helvetica-Bold', 11)
+        c.setFillColor(WHITE)
+        c.drawCentredString(box_x + bw / 2, by + 0.35*cm, value)
 
     # footer
     c.setFont('Helvetica', 7.5)
@@ -371,26 +380,44 @@ def build_pdf(path):
     story.append(Paragraph("5. Piano d'Azione Consigliato", ST['h1']))
     story.append(HRFlowable(width="100%", thickness=2, color=GOLD, spaceAfter=8))
 
-    act = make_table([
-        ['Pri.', 'Azione', 'Importo', 'Reimpiego consigliato'],
-        ['🔴', 'Vendere Rabobank Perpetual 2099',
-         '€ 56.883\n(+€ 4.320 gain)', 'Bond IG 3–5 anni, cedola ≥ 3,5%'],
-        ['🔴', 'Vendere EU 2051',
-         '€ 19.219', 'Fondo monetario EUR o BTP 2028'],
-        ['🔴', 'Vendere Germania 2038 + BASF 2037 + Slovacchia 2037',
-         '€ 100.336', 'Bond 3–7 anni, cedola > 3%'],
-        ['🔴', 'Impiegare liquidità € 95k',
-         '€ 95.002', 'Fondo monetario EUR (yield ~3%) o BTP breve'],
-        ['🟡', 'Vendere RWE 2028 (cedola 0,5%)',
-         '€ 28.269', 'Bond breve a cedola di mercato'],
-        ['🟡', 'Aumentare ETF azionario globale',
-         'Con ricavati parziali', 'Incrementare iShares MSCI World (IE00B441G979)'],
-        ['🟢', 'Non toccare BASE BONDS VALUE e BASE FLEX LOW',
-         '€ 261.149', 'Plusvalenze latenti ~€ 97k — evitare tassazione'],
-    ], [cw*0.05, cw*0.37, cw*0.18, cw*0.40],
-    [('TEXTCOLOR',(0,1),(0,4), RED_SOFT), ('FONTNAME',(0,1),(0,4),'Helvetica-Bold'),
-     ('TEXTCOLOR',(0,5),(0,6), AMBER),    ('FONTNAME',(0,5),(0,6),'Helvetica-Bold'),
-     ('TEXTCOLOR',(0,7),(0,7), GREEN_SOFT),('FONTNAME',(0,7),(0,7),'Helvetica-Bold')])
+    def act_row(pri, azione, importo, reimpiego, pri_color):
+        return [
+            Paragraph(pri, ParagraphStyle('pri', fontSize=11, leading=14, alignment=TA_CENTER)),
+            pc(azione),
+            pc(importo),
+            pc(reimpiego),
+        ]
+
+    act_data = [
+        [pc('Pri.', True), pc('Azione', True), pc('Importo', True), pc('Reimpiego consigliato', True)],
+        act_row('🔴', 'Vendere Rabobank Perpetual 2099',
+                '€ 56.883 (+€ 4.320 gain)', 'Bond IG 3–5 anni, cedola ≥ 3,5%', RED_SOFT),
+        act_row('🔴', 'Vendere EU 2051',
+                '€ 19.219', 'Fondo monetario EUR o BTP 2028', RED_SOFT),
+        act_row('🔴', 'Vendere Germania 2038 + BASF 2037 + Slovacchia 2037',
+                '€ 100.336', 'Bond 3–7 anni, cedola > 3%', RED_SOFT),
+        act_row('🔴', 'Impiegare liquidità € 95k',
+                '€ 95.002', 'Fondo monetario EUR (yield ~3%) o BTP breve', RED_SOFT),
+        act_row('🟡', 'Vendere RWE 2028 (cedola 0,5%)',
+                '€ 28.269', 'Bond breve a cedola di mercato', AMBER),
+        act_row('🟡', 'Aumentare ETF azionario globale',
+                'Con ricavati parziali', 'Incrementare iShares MSCI World (IE00B441G979)', AMBER),
+        act_row('🟢', 'Non toccare BASE BONDS VALUE e BASE FLEX LOW',
+                '€ 261.149', 'Plusvalenze latenti ~€ 97k — evitare tassazione', GREEN_SOFT),
+    ]
+
+    act = Table(act_data, colWidths=[cw*0.06, cw*0.36, cw*0.18, cw*0.40])
+    act.setStyle(TableStyle([
+        ('BACKGROUND',    (0, 0), (-1, 0),  NAVY),
+        ('ROWBACKGROUNDS',(0, 1), (-1, -1), [WHITE, LIGHT_BG]),
+        ('GRID',          (0, 0), (-1, -1), 0.4, BORDER),
+        ('VALIGN',        (0, 0), (-1, -1), 'TOP'),
+        ('ALIGN',         (0, 0), (0, -1),  'CENTER'),
+        ('TOPPADDING',    (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ('LEFTPADDING',   (0, 0), (-1, -1), 7),
+        ('RIGHTPADDING',  (0, 0), (-1, -1), 7),
+    ]))
     story.append(act)
     story.append(Spacer(1, 0.3*cm))
     story.append(Paragraph(
